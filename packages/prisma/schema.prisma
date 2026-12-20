@@ -47,7 +47,6 @@ model User {
   highlights              Highlight[]
   collectionsJoined       UsersAndCollections[]
   collectionOrder         Int[]                 @default([])
-  whitelistedUsers        WhitelistedUser[]
   accessTokens            AccessToken[]
   subscriptions           Subscription?
   linksRouteTo            LinksRouteTo          @default(ORIGINAL)
@@ -66,12 +65,15 @@ model User {
   archiveAsPDF            Boolean               @default(true)
   archiveAsReadable       Boolean               @default(true)
   archiveAsWaybackMachine Boolean               @default(false)
-  isPrivate               Boolean               @default(false)
   referredBy              String?
   dashboardSections       DashboardSection[]
   lastPickedAt            DateTime?
   acceptPromotionalEmails Boolean               @default(false)
+  shareUsageAnalytics     Boolean               @default(true)
   trialEndEmailSent       Boolean               @default(false)
+  sessionVersion          Int                   @default(0)
+  passwordRetries         Int                   @default(0)
+  passwordRetryAt         DateTime?
   createdAt               DateTime              @default(now())
   updatedAt               DateTime              @default(now()) @updatedAt
 }
@@ -98,15 +100,6 @@ enum LinksRouteTo {
   DETAILS
 }
 
-model WhitelistedUser {
-  id        Int      @id @default(autoincrement())
-  username  String   @default("")
-  User      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userId    Int?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @default(now()) @updatedAt
-}
-
 model VerificationToken {
   identifier String
   token      String   @unique
@@ -115,6 +108,15 @@ model VerificationToken {
   updatedAt  DateTime @default(now()) @updatedAt
 
   @@unique([identifier, token])
+}
+
+model EmailVerificationCode {
+  identifier String   @unique
+  code       String
+  attempts   Int      @default(0)
+  expires    DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
 }
 
 model PasswordResetToken {
@@ -176,6 +178,7 @@ model Link {
   createdById     Int?
   collection      Collection  @relation(fields: [collectionId], references: [id], onDelete: Cascade)
   collectionId    Int
+  collectionOrder Float
   tags            Tag[]
   icon            String?
   iconWeight      String?
@@ -197,6 +200,7 @@ model Link {
   updatedAt       DateTime    @default(now()) @updatedAt
 
   @@index([collectionId])
+  @@index([collectionId, collectionOrder, id])
 }
 
 model Tag {

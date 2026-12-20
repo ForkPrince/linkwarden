@@ -17,6 +17,8 @@ import { SheetManager } from "react-native-actions-sheet";
 import { LinkIncludingShortenedCollectionAndTags } from "@linkwarden/types/global";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+let pendingSubmission: { url: string; promise: Promise<any> } | null = null;
+
 export default function IncomingScreen() {
   const { auth } = useAuthStore();
   const router = useRouter();
@@ -26,7 +28,6 @@ export default function IncomingScreen() {
   const [showSuccess, setShowSuccess] = useState(false);
   const [link, setLink] = useState<LinkIncludingShortenedCollectionAndTags>();
 
-  const submittedUrlRef = useRef<string>("");
   const successTimerRef = useRef<ReturnType<typeof setTimeout>>();
 
   useEffect(() => {
@@ -34,44 +35,57 @@ export default function IncomingScreen() {
   }, []);
 
   useEffect(() => {
+    const url = data.shareIntent.url;
+
+    if (!url) {
+      pendingSubmission = null;
+      return;
+    }
+
     if (auth.status !== "authenticated") return;
 
-    const url = data.shareIntent.url;
-    if (!url || url === submittedUrlRef.current) return;
-
-    submittedUrlRef.current = url;
-    setShowSuccess(false);
-
-    addLink.mutate(
-      {
+    if (pendingSubmission?.url !== url) {
+      pendingSubmission = {
         url,
-        collection: { id: data.preferredCollection?.id },
+        promise: addLink.mutateAsync({
+          url,
+          collection: { id: data.preferredCollection?.id },
+        }),
+      };
+    }
+
+    let ignore = false;
+
+    pendingSubmission.promise.then(
+      (e) => {
+        if (ignore) return;
+
+        setLink(e as unknown as LinkIncludingShortenedCollectionAndTags);
+        setShowSuccess(true);
+        successTimerRef.current = setTimeout(() => {
+          pendingSubmission = null;
+          updateData({
+            shareIntent: {
+              hasShareIntent: false,
+              url: "",
+            },
+          });
+          router.replace("/dashboard");
+        }, 1500);
       },
-      {
-        onSuccess: (e) => {
-          const savedUrl = url;
-          setLink(e as unknown as LinkIncludingShortenedCollectionAndTags);
-          setShowSuccess(true);
-          successTimerRef.current = setTimeout(() => {
-            if (useDataStore.getState().data.shareIntent.url !== savedUrl) {
-              return;
-            }
-            updateData({
-              shareIntent: {
-                hasShareIntent: false,
-                url: "",
-              },
-            });
-            router.replace("/dashboard");
-          }, 600);
-        },
-        onError: (error) => {
-          submittedUrlRef.current = "";
-          Alert.alert("Error", "There was an error adding the link.");
-          console.error("Error adding link:", error);
-        },
+      (error) => {
+        pendingSubmission = null;
+
+        if (ignore) return;
+
+        Alert.alert("Error", "There was an error adding the link.");
+        console.error("Error adding link:", error);
       }
     );
+
+    return () => {
+      ignore = true;
+    };
   }, [auth.status, data.shareIntent.url]);
 
   if (auth.status === "unauthenticated") return <Redirect href="/" />;
