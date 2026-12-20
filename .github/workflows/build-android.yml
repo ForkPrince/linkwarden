@@ -52,6 +52,9 @@ jobs:
 
       - name: Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The action's default packages include the removed legacy "tools" package.
+          packages: "platform-tools"
 
       - name: SDK components
         run: sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
