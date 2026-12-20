@@ -35,8 +35,9 @@ export async function searchLinksWithPg({
   let paramIndex = 1;
 
   if (generalQuery) {
+    const prefixQuery = `to_prefix_tsquery('english', $${paramIndex})`;
     conditions.push(
-      `(l.search_vector @@ plainto_tsquery('english', $${paramIndex}) OR EXISTS (SELECT 1 FROM "_LinkToTag" ltt JOIN "Tag" t ON t.id = ltt."B" WHERE ltt."A" = l.id AND to_tsvector('english', t.name) @@ plainto_tsquery('english', $${paramIndex})))`
+      `(l.search_vector @@ ${prefixQuery} OR to_tsvector('english', coalesce(c.name, '')) @@ ${prefixQuery} OR EXISTS (SELECT 1 FROM "_LinkToTag" ltt JOIN "Tag" t ON t.id = ltt."B" WHERE ltt."A" = l.id AND to_tsvector('english', t.name) @@ ${prefixQuery}))`
     );
     params.push(generalQuery);
     paramIndex++;
