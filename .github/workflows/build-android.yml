@@ -70,9 +70,12 @@ jobs:
             gradle-${{ runner.os }}-
 
       - name: Dependencies
-        run: yarn install --immutable
-        env:
-          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+        # Skip package build scripts: the web postinstall installs Playwright's
+        # Chromium, which this build doesn't need and won't skip on its own.
+        run: yarn install --immutable --mode=skip-build
+
+      - name: Patches
+        run: yarn patch-package
 
       - name: Prisma
         run: yarn workspace @linkwarden/prisma generate
